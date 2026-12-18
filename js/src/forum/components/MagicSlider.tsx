@@ -147,8 +147,12 @@ export default class MagicSlider extends Component<MagicSliderAttrs> {
                   aria-hidden="true"
                   draggable={false}
                   fetchpriority={isFirst ? 'high' : 'low'}
-                  loading={isFirst ? 'eager' : 'lazy'}
-                  decoding="async"
+                  // Every slide loads up front (the rest at low priority): lazy slides sit off-screen in the track, so the
+                  // browser only fetched them on switching, and the banner showed up blank for a moment.
+                  loading="eager"
+                  // The first banner is decoded together with the page (it is preloaded in the HTML), so it never
+                  // shows up a beat after everything else; the rest decode in the background.
+                  decoding={isFirst ? 'sync' : 'async'}
                 />
               );
 
