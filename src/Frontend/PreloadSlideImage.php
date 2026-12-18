@@ -3,6 +3,7 @@
 namespace forumaker\MagicSlider\Frontend;
 
 use Flarum\Frontend\Document;
+use Flarum\Http\RequestUtil;
 use Flarum\Settings\SettingsRepositoryInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
@@ -51,17 +52,70 @@ class PreloadSlideImage
         }
 
         foreach ($slides as $slide) {
-            $image = trim((string) ($slide['image'] ?? ''));
-
-            if ($image !== '') {
-                $document->preloads[] = [
-                    'href' => $image,
-                    'as' => 'image',
-                    'fetchpriority' => 'high',
-                ];
-
-                return;
+            if (!is_array($slide) || trim((string) ($slide['image'] ?? '')) === '') {
+                continue;
             }
+
+            $this->preloadFirstSlide($document, $slide, $this->colorScheme($request));
+
+            return;
         }
+    }
+
+    /**
+     * Preloads the picture the visitor will actually see: the light or dark
+     * version of the slide when it has one. If the theme is only decided in
+     * the browser ("auto"), both versions are preloaded, each limited by a
+     * media query to the system theme it belongs to, so only one is fetched.
+     */
+    protected function preloadFirstSlide(Document $document, array $slide, ?string $scheme): void
+    {
+        $main = trim((string) $slide['image']);
+        $light = trim((string) ($slide['imageLight'] ?? '')) ?: $main;
+        $dark = trim((string) ($slide['imageDark'] ?? '')) ?: $main;
+
+        if ($scheme !== null) {
+            $this->preload($document, str_starts_with($scheme, 'dark') ? $dark : $light);
+            return;
+        }
+
+        if ($light === $dark) {
+            $this->preload($document, $light);
+            return;
+        }
+
+        $this->preload($document, $light, '(prefers-color-scheme: light)');
+        $this->preload($document, $dark, '(prefers-color-scheme: dark)');
+    }
+
+    protected function preload(Document $document, string $href, ?string $media = null): void
+    {
+        $preload = [
+            'href' => $href,
+            'as' => 'image',
+            'fetchpriority' => 'high',
+        ];
+
+        if ($media !== null) {
+            $preload['media'] = $media;
+        }
+
+        $document->preloads[] = $preload;
+    }
+
+    /**
+     * The scheme Flarum itself puts on <html data-theme> for this request
+     * (see FrontendServiceProvider): the forum's fixed scheme, or with
+     * "auto" the user's own choice. null when only the browser can tell.
+     */
+    protected function colorScheme(ServerRequestInterface $request): ?string
+    {
+        $scheme = $this->settings->get('color_scheme');
+
+        if ($scheme === 'auto') {
+            $scheme = RequestUtil::getActor($request)->getPreference('colorScheme');
+        }
+
+        return is_string($scheme) && (str_starts_with($scheme, 'light') || str_starts_with($scheme, 'dark')) ? $scheme : null;
     }
 }

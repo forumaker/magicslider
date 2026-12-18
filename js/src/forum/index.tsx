@@ -7,7 +7,7 @@ import WelcomeHero from 'flarum/forum/components/WelcomeHero';
 
 import MagicSlider from './components/MagicSlider';
 
-type Slide = { id?: string; image: string; link?: string; newTab?: boolean | string };
+type Slide = { id?: string; image: string; imageLight?: string; imageDark?: string; link?: string; newTab?: boolean | string };
 
 function isTrue(v: unknown): boolean {
   return v === true || v === 1 || v === '1' || v === 'true';
@@ -61,6 +61,8 @@ function buildSlider() {
     .map((s) => ({
       id: s.id || '',
       image: s.image || '',
+      imageLight: (s.imageLight || '').trim(),
+      imageDark: (s.imageDark || '').trim(),
       link: s.link || '',
       newTab: s.newTab === true || s.newTab === 'true',
     }));

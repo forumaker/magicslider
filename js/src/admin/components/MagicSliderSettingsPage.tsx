@@ -12,7 +12,26 @@ import saveSettings from 'flarum/admin/utils/saveSettings';
 // this existed get one backfilled on load (see oninit) and immediately
 // persisted, so the very first click after an upgrade already has
 // somewhere to land.
-type Slide = { id: string; image: string; link?: string; newTab?: boolean };
+type Slide = { id: string; image: string; imageLight?: string; imageDark?: string; link?: string; newTab?: boolean };
+
+// Which picture of a slide an upload/URL field edits: the main one, or the
+// optional versions shown only in the light or dark theme instead of it.
+type ImageField = 'image' | 'imageLight' | 'imageDark';
+
+const THEME_FIELDS: Array<{ field: ImageField; icon: string; label: string; placeholder: string }> = [
+  {
+    field: 'imageLight',
+    icon: 'fas fa-sun',
+    label: 'forumaker-magicslider.admin.settings.theme_light',
+    placeholder: 'forumaker-magicslider.admin.settings.theme_light_placeholder',
+  },
+  {
+    field: 'imageDark',
+    icon: 'fas fa-moon',
+    label: 'forumaker-magicslider.admin.settings.theme_dark',
+    placeholder: 'forumaker-magicslider.admin.settings.theme_dark_placeholder',
+  },
+];
 
 function genId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -25,7 +44,10 @@ function isTrue(v: unknown): boolean {
 export default class MagicSliderSettingsPage extends ExtensionPage {
   slides: Slide[] = [];
   clicks: Record<string, number> = {};
-  uploadingId: string | null = null;
+  /** `${slideId}:${field}` of the upload in progress. */
+  uploading: string | null = null;
+  /** Slides whose light/dark row is open. */
+  themesOpen = new Set<string>();
   dragIndex: number | null = null;
 
   oninit(vnode: any) {
@@ -61,6 +83,11 @@ export default class MagicSliderSettingsPage extends ExtensionPage {
       this.setting('forumaker-magicslider.slides')(raw);
       saveSettings({ 'forumaker-magicslider.slides': raw }).catch(() => {});
     }
+
+    // A slide that already has a theme version starts with its row open, so it is never hidden from view.
+    this.slides.forEach((s) => {
+      if (s.imageLight || s.imageDark) this.themesOpen.add(s.id);
+    });
 
     this.loadClicks();
   }
@@ -129,8 +156,8 @@ export default class MagicSliderSettingsPage extends ExtensionPage {
       .catch(() => {});
   }
 
-  async uploadImage(file: File, slide: Slide) {
-    this.uploadingId = slide.id;
+  async uploadImage(file: File, slide: Slide, field: ImageField = 'image') {
+    this.uploading = `${slide.id}:${field}`;
     m.redraw();
 
     try {
@@ -147,8 +174,8 @@ export default class MagicSliderSettingsPage extends ExtensionPage {
       const url = response?.data?.url;
 
       if (url) {
-        const previousImage = slide.image;
-        slide.image = url;
+        const previousImage = slide[field];
+        slide[field] = url;
         this.syncSlides();
         if (previousImage) this.deleteUploadedImage(previousImage);
       } else {
@@ -157,7 +184,7 @@ export default class MagicSliderSettingsPage extends ExtensionPage {
     } catch {
       app.alerts.show({ type: 'error' }, app.translator.trans('forumaker-magicslider.admin.settings.upload_error'));
     } finally {
-      this.uploadingId = null;
+      this.uploading = null;
       m.redraw();
     }
   }
@@ -322,30 +349,20 @@ export default class MagicSliderSettingsPage extends ExtensionPage {
                         }}
                       />
 
-                      <div className="MagicSlides-upload">
-                        <Button
-                          className="Button"
-                          loading={this.uploadingId === s.id}
-                          onclick={() => (document.getElementById(`magicslider-upload-${s.id}`) as HTMLInputElement)?.click()}
-                        >
-                          <i className="fas fa-upload" /> {app.translator.trans('forumaker-magicslider.admin.settings.upload')}
-                        </Button>
+                      {this.uploadButton(s, 'image')}
 
-                        <input
-                          id={`magicslider-upload-${s.id}`}
-                          type="file"
-                          accept="image/*"
-                          disabled={this.uploadingId === s.id}
-                          onchange={(e: any) => {
-                            const file = e.target.files?.[0];
-                            if (file) {
-                              this.uploadImage(file, s);
-                            }
-                            e.target.value = '';
-                          }}
-                          style={{ display: 'none' }}
-                        />
-                      </div>
+                      <Button
+                        className={
+                          'Button Button--icon MagicSlides-toggle' + (this.themesOpen.has(s.id) || s.imageLight || s.imageDark ? ' is-active' : '')
+                        }
+                        icon="fas fa-circle-half-stroke"
+                        title={app.translator.trans('forumaker-magicslider.admin.settings.theme_versions') as string}
+                        aria-label={app.translator.trans('forumaker-magicslider.admin.settings.theme_versions') as string}
+                        aria-expanded={this.themesOpen.has(s.id) ? 'true' : 'false'}
+                        onclick={() => {
+                          this.themesOpen.has(s.id) ? this.themesOpen.delete(s.id) : this.themesOpen.add(s.id);
+                        }}
+                      />
 
                       <input
                         className="FormControl MagicSlides-link"
@@ -382,6 +399,8 @@ export default class MagicSliderSettingsPage extends ExtensionPage {
                           onclick={() => this.remove(i)}
                         />
                       </div>
+
+                      {this.themesOpen.has(s.id) && this.themeRow(s)}
                     </div>
                   ))}
                 </div>
@@ -391,6 +410,85 @@ export default class MagicSliderSettingsPage extends ExtensionPage {
 
           {this.submitButton()}
         </div>
+      </div>
+    );
+  }
+
+  private uploadButton(slide: Slide, field: ImageField) {
+    const inputId = `magicslider-upload-${slide.id}-${field}`;
+    const busy = this.uploading === `${slide.id}:${field}`;
+
+    return (
+      <div className="MagicSlides-upload">
+        <Button
+          className="Button Button--icon"
+          icon="fas fa-upload"
+          loading={busy}
+          title={app.translator.trans('forumaker-magicslider.admin.settings.upload') as string}
+          aria-label={app.translator.trans('forumaker-magicslider.admin.settings.upload') as string}
+          onclick={() => (document.getElementById(inputId) as HTMLInputElement)?.click()}
+        />
+
+        <input
+          id={inputId}
+          type="file"
+          accept="image/*"
+          disabled={busy}
+          onchange={(e: any) => {
+            const file = e.target.files?.[0];
+            if (file) {
+              this.uploadImage(file, slide, field);
+            }
+            e.target.value = '';
+          }}
+          style={{ display: 'none' }}
+        />
+      </div>
+    );
+  }
+
+  /** The optional pictures shown instead of the main one in the light or dark theme. */
+  private themeRow(slide: Slide) {
+    return (
+      <div className="MagicSlides-themes" ondragstart={(e: DragEvent) => e.stopPropagation()}>
+        <p className="helpText">{app.translator.trans('forumaker-magicslider.admin.settings.theme_help')}</p>
+
+        {THEME_FIELDS.map(({ field, icon, label, placeholder }) => (
+          <div className="MagicSlides-theme" key={field}>
+            <input
+              className="FormControl"
+              type="text"
+              placeholder={app.translator.trans(placeholder) as string}
+              aria-label={app.translator.trans(label) as string}
+              value={slide[field] || ''}
+              oninput={(e: any) => {
+                slide[field] = e.target.value;
+                this.syncSlides();
+              }}
+            />
+
+            <span className="MagicSlides-themeLabel" title={app.translator.trans(label) as string}>
+              <i className={icon} aria-hidden="true" />
+            </span>
+
+            {this.uploadButton(slide, field)}
+
+            {slide[field] ? (
+              <Button
+                className="Button Button--icon"
+                icon="fas fa-times"
+                title={app.translator.trans('forumaker-magicslider.admin.settings.theme_clear') as string}
+                aria-label={app.translator.trans('forumaker-magicslider.admin.settings.theme_clear') as string}
+                onclick={() => {
+                  const previous = slide[field] || '';
+                  delete slide[field];
+                  this.syncSlides();
+                  this.deleteUploadedImage(previous);
+                }}
+              />
+            ) : null}
+          </div>
+        ))}
       </div>
     );
   }
@@ -409,7 +507,10 @@ export default class MagicSliderSettingsPage extends ExtensionPage {
 
     const [removed] = this.slides.splice(i, 1);
     this.syncSlides();
-    if (removed?.image) this.deleteUploadedImage(removed.image);
+    if (!removed) return;
+
+    this.themesOpen.delete(removed.id);
+    [removed.image, removed.imageLight, removed.imageDark].forEach((url) => url && this.deleteUploadedImage(url));
   }
 
   syncSlides() {

@@ -116,6 +116,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  width: 100%;
 }
 
 // The whole row is the drag target (grab anywhere on it, same as Arena's
@@ -125,7 +126,7 @@
 // the empty space between them shows the grab cursor.
 .MagicSlides-item {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 0.8fr) auto auto auto;
+  grid-template-columns: minmax(220px, 1fr) auto auto minmax(220px, 0.8fr) auto auto auto;
   gap: 10px;
   align-items: center;
   background: var(--body-bg, #fff);
@@ -238,16 +239,19 @@
 }
 
 @media (max-width: 1200px) {
+  // Two rows: the picture with its upload and theme buttons, then the
+  // link with the other icon buttons. (No "a / b" spans here: Flarum's LESS compiler divides
+  // them, so `1 / 3` used to come out as 0.333 and broke the row.)
   .MagicSlides-item {
-    grid-template-columns: minmax(220px, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
   }
 
-  .MagicSlides-item > .FormControl,
-  .MagicSlides-item > .MagicSlides-upload,
-  .MagicSlides-item > .MagicSlides-clicks,
-  .MagicSlides-item > .MagicSlides-toggle,
-  .MagicSlides-item > .MagicSlides-actions {
-    grid-column: 1 / 3;
+  .MagicSlides-item > .FormControl:first-child {
+    grid-column: span 2;
+  }
+
+  .MagicSlides-link {
+    max-width: none;
   }
 
   .MagicSlides-actions {
@@ -256,13 +260,26 @@
 }
 
 @media (max-width: 768px) {
+  // Same two rows as on narrow desktops (see the 1200px block): with
+  // icon-only buttons they fit a phone, so no stacking one per line.
+  // Phone: picture + upload, then the link on its own line, then the icons.
   .MagicSlides-item {
-    grid-template-columns: 1fr;
-    gap: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
-  .MagicSlides-item > * {
-    grid-column: auto !important;
+  .MagicSlides-item > .FormControl:first-child {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .MagicSlides-item > .MagicSlides-link {
+    flex: 1 1 100%;
+  }
+
+  .MagicSlides-item > .MagicSlides-themes {
+    flex: 1 1 100%;
   }
 
   .MagicSlides-upload,
@@ -291,5 +308,91 @@
 
   .MagicSlides-upload {
     top: 0;
+  }
+}
+
+// Light/dark versions of a slide: a full-width row under the slide's own
+// controls, opened with the half-circle button.
+.MagicSlides-item > .MagicSlides-themes {
+  grid-column: ~"1 / -1" !important;
+}
+
+.MagicSlides-themes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--control-bg, #e5e7eb) 35%, transparent);
+  cursor: auto;
+
+  .helpText {
+    margin: 0;
+  }
+}
+
+.MagicSlides-theme {
+  display: grid;
+
+  grid-template-columns: minmax(200px, 1fr) 24px auto auto;
+  gap: 10px;
+  align-items: center;
+
+  .Button--icon {
+    height: 40px;
+    width: 40px;
+  }
+}
+
+.MagicSlides-themeLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: center;
+  font-size: 16px;
+  cursor: help;
+
+  i {
+    width: 16px;
+    text-align: center;
+    color: var(--primary-color, #6d28d9);
+  }
+}
+
+@media (max-width: 768px) {
+  // Phone: the link on its own line, then the icon and its buttons on the right.
+  .MagicSlides-theme {
+    grid-template-columns: minmax(0, 1fr) 24px auto auto;
+
+    > .FormControl {
+      grid-column: span 4;
+    }
+
+    > .MagicSlides-themeLabel {
+      grid-column: 2;
+    }
+  }
+}
+
+// Fields inside a slide row fill their cell: the page-wide 520px cap on
+// text inputs only left a gap before the buttons here.
+.MagicSliderSettingsPage .MagicSlides-item input.FormControl {
+  max-width: none;
+}
+
+// Upload is an icon-only square button, the same 40px as the other icon
+// buttons in the row (its label lives in the tooltip / aria-label).
+.MagicSlides-upload {
+  top: 0;
+}
+
+.MagicSlides-upload .Button.Button--icon,
+.MagicSlides-item .MagicSlides-upload .Button.Button--icon {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+
+  .Button-icon {
+    margin: 0;
   }
 }

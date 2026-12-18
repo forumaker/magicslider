@@ -1,7 +1,22 @@
 import app from 'flarum/forum/app';
 import Component, { ComponentAttrs } from 'flarum/common/Component';
 
-type Slide = { id?: string; image: string; link?: string; newTab?: boolean };
+type Slide = { id?: string; image: string; imageLight?: string; imageDark?: string; link?: string; newTab?: boolean };
+
+/** Flarum 2 keeps the active scheme in <html data-theme>: light, dark, light-hc, dark-hc (or auto before boot). */
+function isDarkTheme(): boolean {
+  const theme = document.documentElement.getAttribute('data-theme') || '';
+
+  if (theme.startsWith('dark')) return true;
+  if (theme.startsWith('light')) return false;
+
+  return !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+/** The slide's picture for the current theme, falling back to the main image. */
+function slideImage(s: Slide, dark: boolean): string {
+  return (dark ? s.imageDark : s.imageLight) || s.image;
+}
 
 interface MagicSliderAttrs extends ComponentAttrs {
   slides: Slide[];
@@ -22,8 +37,22 @@ export default class MagicSlider extends Component<MagicSliderAttrs> {
   private isMobile = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
   private mq?: MediaQueryList;
   private mqHandler?: (e: MediaQueryListEvent) => void;
+  private dark = isDarkTheme();
+  private themeObserver?: MutationObserver;
 
   oncreate(vnode: any) {
+    // The theme can change without a reload (theme switcher, system
+    // preference in "auto" mode): swap the pictures along with it.
+    this.themeObserver = new MutationObserver(() => {
+      const dark = isDarkTheme();
+
+      if (dark !== this.dark) {
+        this.dark = dark;
+        m.redraw();
+      }
+    });
+    this.themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
     const ms = Number(vnode.attrs.autoplayMs || 0);
 
     if (vnode.attrs.slides.length > 1 && ms > 0) {
@@ -45,6 +74,9 @@ export default class MagicSlider extends Component<MagicSliderAttrs> {
   }
 
   onremove() {
+    this.themeObserver?.disconnect();
+    this.themeObserver = undefined;
+
     if (this.interval) {
       window.clearInterval(this.interval);
       this.interval = undefined;
@@ -142,7 +174,7 @@ export default class MagicSlider extends Component<MagicSliderAttrs> {
               const image = (
                 <img
                   className="MagicSlide-image"
-                  src={s.image}
+                  src={slideImage(s, this.dark)}
                   alt=""
                   aria-hidden="true"
                   draggable={false}
